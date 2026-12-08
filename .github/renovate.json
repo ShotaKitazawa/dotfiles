@@ -6,6 +6,11 @@
     {
       "matchUpdateTypes": ["patch", "minor"],
       "groupName": "all minor and patch dependencies"
+    },
+    {
+      "description": "Hold HashiCorp updates until HCSEC-2026-64 (release signing key exposure) is resolved",
+      "matchPackageNames": ["hashicorp/**"],
+      "enabled": false
     }
   ]
 }
