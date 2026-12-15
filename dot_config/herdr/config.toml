@@ -33,7 +33,7 @@ rename_pane = "prefix+ctrl+r"     # or updated by ssh()/dev()
 rename_workspace = "prefix+shift+r"
 next_workspace = "prefix+shift+n"
 previous_workspace = "prefix+shift+p"
-resize_mode = "prefix+c"
+resize_mode = "prefix+shift+c"
 
 reload_config = ""                # disabled; use `herdr server reload-config`
 settings = "prefix+shift+s"       # default prefix+s is taken by split_horizontal
@@ -99,3 +99,22 @@ cjk_ime_agents = ["claude"]
 
 [advanced]
 scrollback_limit_bytes = 20000000
+
+[ui.sidebar.agents]
+row_gap = 0
+rows = [
+  ["state_icon", "machine", "workspace", { token = "agent", rules = [{ equals = "codex", ignore_case = true, hide = true }] }],
+  ["$herdr_tab_label"],
+  [{ token = "$herdr_remind", fg = "#89b4fa", bold = false, dim = true }],
+]
+
+# Keep the focused sidebar entry visible without changing token colors.
+[theme.custom]
+active_row_bg = "#2a2b3c"
+
+
+[[keys.command]]
+key = "prefix+c"
+type = "plugin_action"
+command = "shota.herdr-cs-codex.new-cs"
+description = "CS: new Codex session"
