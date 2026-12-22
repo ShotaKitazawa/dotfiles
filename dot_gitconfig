@@ -10,7 +10,8 @@
   name = ShotaKitazawa
   email = skitazawa1121@gmail.com
 [credential]
-  helper = cache
+  helper =
+  helper = !gh auth git-credential
 [http]
   sslVerify = true
 [color]
