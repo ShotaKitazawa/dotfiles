@@ -33,6 +33,8 @@ Host sw01
   Hostname  192.168.0.10
   User admin
   KexAlgorithms +diffie-hellman-group1-sha1
+  HostkeyAlgorithms +ssh-rsa
+  PubkeyAcceptedAlgorithms +ssh-rsa
   Ciphers aes128-cbc
 Host dev
   Hostname  192.168.0.11
