@@ -160,6 +160,20 @@ class LoginProtectionTest(unittest.TestCase):
         login.assert_called_once_with("online")
         self.assertEqual(json.loads(self.failures.read_text()), {"offline": 10000})
 
+    def test_caps_parallel_logins_without_skipping_extra_servers(self):
+        servers = {f"server-{i}": "https://example.com/mcp" for i in range(11)}
+        executor = Mock(wraps=GLOBALS["ThreadPoolExecutor"])
+        with patch.dict(GLOBALS, {
+            "http_mcp_servers": lambda: servers,
+            "ThreadPoolExecutor": executor,
+            "probe_and_login": lambda name, url: (name, True, ""),
+            "close_oauth_callback_tabs": lambda: None,
+        }):
+            self.assertEqual(HELPER["main"](), 0)
+
+        executor.assert_called_once_with(max_workers=10)
+        self.assertEqual(set(json.loads(self.cache.read_text())), set(servers))
+
     def test_lock_skips_overlapping_hook_and_is_reusable_after_release(self):
         with self.lock.open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

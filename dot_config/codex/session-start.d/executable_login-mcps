@@ -10,8 +10,8 @@ rather than attempting to log in to disabled servers.
 
 Login is deliberately best-effort: an unavailable server, a missing
 ~/.mcp.json, or an MCP server without Codex OAuth support must not prevent
-starting Codex. Logins run in parallel since each is an independent, slow
-(browser-driven) OAuth flow. Each login has a bounded wait; flows requiring
+starting Codex. Up to 10 logins run in parallel since each is an independent,
+slow (browser-driven) OAuth flow. Each login has a bounded wait; flows requiring
 longer user interaction can be completed with `codex mcp login <server>`.
 
 A successful login for a server is cached in CACHE_PATH and skipped on the
@@ -58,6 +58,7 @@ CACHE_PATH = Path(
 ) / "codex" / "login-mcps-cache.json"
 TOKEN_TTL_SECONDS = 2 * 60 * 60
 LOGIN_TIMEOUT_SECONDS = 30
+MAX_PARALLEL_LOGINS = 10
 FAILURE_COOLDOWN_SECONDS = 15 * 60
 PROBE_TIMEOUT_SECONDS = 3
 FAILURE_CACHE_PATH = CACHE_PATH.with_name("login-mcps-failures.json")
@@ -263,7 +264,7 @@ def run_logins() -> int:
     print(f"Checking MCP servers for login: {', '.join(to_login)}", file=sys.stderr)
 
     any_login_succeeded = False
-    with ThreadPoolExecutor(max_workers=len(to_login)) as pool:
+    with ThreadPoolExecutor(max_workers=min(len(to_login), MAX_PARALLEL_LOGINS)) as pool:
         futures = {
             pool.submit(probe_and_login, name, mcp_servers[name]): name
             for name in to_login
