@@ -1,0 +1,62 @@
+{{- if eq .chezmoi.os "darwin" -}}
+#!/usr/bin/env bash
+# theme sha256: {{ include "dot_config/rex/themes/ghostty-homebrew-soft" | sha256sum }}
+set -uo pipefail
+
+echo "### run_onchange_after_002_rex-settings.sh.tmpl ###"
+
+theme_src="$HOME/.config/rex/themes/ghostty-homebrew-soft"
+state_dir="$HOME/.local/state/rex-dotfiles"
+
+command -v rex >/dev/null 2>&1 || { echo "rex not installed; skipping"; exit 0; }
+
+# Remote Control is a pref, not a setting action: client actions need it already on.
+defaults write com.superlogical.rex rex.client.remoteControl -bool true
+
+set_setting() {
+  rex do "client.setting.$1" "value=$2" >/dev/null || failed=1
+}
+
+# `rex do` with no -C picks the only app client; fails if Rex.app is not running or Remote Control is off.
+if ! rex do client.setting.terminal.cursor.style value=block >/dev/null 2>&1; then
+  echo "Rex.app is not reachable (not running, or Remote Control was just enabled)." >&2
+  echo "Start/restart Rex.app, then run: chezmoi apply" >&2
+  exit 1
+fi
+
+failed=0
+
+# Colors: the theme is a desaturated Ghostty Homebrew palette because Rex has no window blur.
+set_setting terminal.colors.bold_bright off
+set_setting terminal.colors.contrast false
+set_setting themes.dark.extended_palette false
+set_setting interface.appearance.tint false
+
+# Font and cursor
+set_setting terminal.typography.font Monaco
+set_setting terminal.typography.size 13
+set_setting terminal.cursor.style block
+set_setting terminal.cursor.blink off
+
+# Layout
+set_setting interface.toolbar.layout left
+set_setting interface.tabs.color always
+set_setting terminal.keyboard.sequence_hints true
+
+# Behavior
+set_setting developer.experimental.new_quick_switcher true
+
+# Importing adds a new theme entry each time, so only import when the file changed.
+mkdir -p "$state_dir"
+want="$(shasum -a 256 "$theme_src" | cut -d' ' -f1)"
+have="$(cat "$state_dir/theme.sha256" 2>/dev/null || true)"
+if [ "$want" != "$have" ]; then
+  if rex do client.theme.import "path=$theme_src" >/dev/null; then
+    echo "$want" > "$state_dir/theme.sha256"
+  else
+    failed=1
+  fi
+fi
+
+exit "$failed"
+{{- end }}
