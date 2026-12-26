@@ -47,6 +47,10 @@ set_setting terminal.keyboard.sequence_hints true
 # Behavior
 set_setting developer.experimental.new_quick_switcher true
 
+# Send completion notifications without changing Done tab indicators, badges, or sounds.
+rex do client.setting.notifications.activity.status_done notifications=true >/dev/null || failed=1
+set_setting notifications.activity.system_notifications true
+
 # Importing adds a new theme entry each time, so only import when the file changed.
 mkdir -p "$state_dir"
 want="$(shasum -a 256 "$theme_src" | cut -d' ' -f1)"
