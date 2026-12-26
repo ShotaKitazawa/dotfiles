@@ -25,8 +25,14 @@ out of the macOS Keychain (the only place it's stored; `codex mcp login`
 doesn't surface it any other way), which adds real complexity and
 uncertainty (undocumented, version-dependent storage format; unclear
 whether an unattended read triggers its own Keychain access prompt) for
-little benefit over a short fixed TTL. Only a successful login is cached --
-a failed/skipped login is retried on every subsequent session start.
+little benefit over a short fixed TTL.
+
+Before opening a browser, probe each server with an unauthenticated HTTP
+HEAD request bounded to 3 seconds. Any HTTP response (including 401/403/405)
+counts as reachable; connection failures skip login. Failed probes and logins
+are cached separately for 15 minutes to suppress repeated attempts. A
+nonblocking file lock prevents overlapping hook invocations from logging in
+at the same time. Manual `codex mcp login <server>` bypasses this cooldown.
 
 On macOS, the "Authentication complete. You may close this window." tab that
 each login leaves behind in Chrome is closed automatically (best-effort, via
@@ -34,7 +40,9 @@ JavaScript for Automation) after all login flows finish. This requires one-time
 Automation permission for whatever app runs this script to control Google
 Chrome (macOS will prompt for it on first run).
 """
+import fcntl
 import json
+import math
 import os
 import platform
 import subprocess
@@ -50,6 +58,10 @@ CACHE_PATH = Path(
 ) / "codex" / "login-mcps-cache.json"
 TOKEN_TTL_SECONDS = 2 * 60 * 60
 LOGIN_TIMEOUT_SECONDS = 30
+FAILURE_COOLDOWN_SECONDS = 15 * 60
+PROBE_TIMEOUT_SECONDS = 3
+FAILURE_CACHE_PATH = CACHE_PATH.with_name("login-mcps-failures.json")
+LOCK_PATH = CACHE_PATH.with_suffix(".lock")
 
 # Codex's MCP OAuth callback server redirects the browser to a loopback URL
 # with the shape http://localhost:<port>/callback/<id> (some versions may use
@@ -115,23 +127,23 @@ def close_oauth_callback_tabs() -> None:
         print(f"Closed MCP OAuth callback tabs: {result.stdout.strip() or '0'}", file=sys.stderr)
 
 
-def http_mcp_server_names() -> list[str]:
+def http_mcp_servers() -> dict[str, str]:
     try:
         document = json.loads(MCP_JSON_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return []
+        return {}
 
     servers = document.get("mcpServers", {}) if isinstance(document, dict) else {}
     if not isinstance(servers, dict):
-        return []
+        return {}
 
-    candidates = [
-        name
+    candidates = {
+        name: server["url"]
         for name, server in servers.items()
         if isinstance(server, dict) and isinstance(server.get("url"), str)
-    ]
+    }
     if not candidates:
-        return []
+        return {}
 
     try:
         result = subprocess.run(
@@ -146,7 +158,7 @@ def http_mcp_server_names() -> list[str]:
             raise ValueError("expected a server list")
     except (OSError, subprocess.SubprocessError, ValueError):
         print("MCP login skipped: could not read enabled Codex servers", file=sys.stderr)
-        return []
+        return {}
 
     enabled = {
         server["name"]
@@ -155,22 +167,50 @@ def http_mcp_server_names() -> list[str]:
         and isinstance(server.get("name"), str)
         and server.get("enabled") is True
     }
-    return [name for name in candidates if name in enabled]
+    return {name: url for name, url in candidates.items() if name in enabled}
 
 
-def load_cache() -> dict[str, float]:
+def load_cache(path: Path) -> dict[str, float]:
     try:
-        raw = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
     if not isinstance(raw, dict):
         return {}
-    return {name: ts for name, ts in raw.items() if isinstance(name, str) and isinstance(ts, (int, float))}
+    return {
+        name: ts for name, ts in raw.items()
+        if isinstance(name, str) and type(ts) in (int, float) and math.isfinite(ts)
+    }
 
 
-def save_cache(cache: dict[str, float]) -> None:
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CACHE_PATH.write_text(json.dumps(cache), encoding="utf-8")
+def save_cache(path: Path, cache: dict[str, float]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cache), encoding="utf-8")
+
+
+def server_reachable(url: str) -> bool:
+    try:
+        # curl's deadline includes DNS lookup. Do not follow redirects, send
+        # credentials/headers from MCP config, or read a user's .curlrc.
+        # Without --fail, HTTP error responses still count as reachable.
+        result = subprocess.run(
+            [
+                "curl", "--disable", "--head", "--silent", "--output", os.devnull,
+                "--max-time", str(PROBE_TIMEOUT_SECONDS), "--proto", "=http,https",
+                "--url", url,
+            ],
+            capture_output=True,
+            timeout=PROBE_TIMEOUT_SECONDS + 1,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def probe_and_login(mcp_server: str, url: str) -> tuple[str, bool, str]:
+    if not server_reachable(url):
+        return mcp_server, False, f"MCP login skipped (server unreachable): {mcp_server}"
+    return login(mcp_server)
 
 
 def login(mcp_server: str) -> tuple[str, bool, str]:
@@ -195,47 +235,75 @@ def login(mcp_server: str) -> tuple[str, bool, str]:
     return mcp_server, result.returncode == 0, output
 
 
-def main() -> int:
-    mcp_servers = http_mcp_server_names()
+def run_logins() -> int:
+    mcp_servers = http_mcp_servers()
     if not mcp_servers:
         return 0
 
-    cache = load_cache()
+    cache = load_cache(CACHE_PATH)
     cache = {name: ts for name, ts in cache.items() if name in mcp_servers}  # drop removed servers
+    failures = load_cache(FAILURE_CACHE_PATH)
+    failures = {name: ts for name, ts in failures.items() if name in mcp_servers}
     now = time.time()
 
     to_login = []
     for name in mcp_servers:
         last_success = cache.get(name)
-        if last_success is not None and now - last_success < TOKEN_TTL_SECONDS:
+        last_failure = failures.get(name)
+        if last_success is not None and 0 <= now - last_success < TOKEN_TTL_SECONDS:
             print(f"MCP login skipped (cached login within TTL): {name}", file=sys.stderr)
+        elif last_failure is not None and 0 <= now - last_failure < FAILURE_COOLDOWN_SECONDS:
+            print(f"MCP login skipped (failure cooldown): {name}", file=sys.stderr)
         else:
             to_login.append(name)
 
     if not to_login:
         return 0
 
-    print(f"Logging in to MCP servers: {', '.join(to_login)}", file=sys.stderr)
+    print(f"Checking MCP servers for login: {', '.join(to_login)}", file=sys.stderr)
 
     any_login_succeeded = False
     with ThreadPoolExecutor(max_workers=len(to_login)) as pool:
-        futures = {pool.submit(login, mcp_server): mcp_server for mcp_server in to_login}
+        futures = {
+            pool.submit(probe_and_login, name, mcp_servers[name]): name
+            for name in to_login
+        }
         for future in as_completed(futures):
             mcp_server, ok, output = future.result()
             if output:
                 print(output, file=sys.stderr)
             if ok:
                 print(f"MCP login succeeded: {mcp_server}", file=sys.stderr)
-                cache[mcp_server] = now
+                cache[mcp_server] = time.time()
+                failures.pop(mcp_server, None)
                 any_login_succeeded = True
             else:
                 print(f"MCP login skipped or failed: {mcp_server}", file=sys.stderr)
+                failures[mcp_server] = time.time()
+
+    # Persist before optional browser cleanup so cooldowns survive its failure.
+    save_cache(CACHE_PATH, cache)
+    save_cache(FAILURE_CACHE_PATH, failures)
 
     if any_login_succeeded:
         close_oauth_callback_tabs()
 
-    save_cache(cache)
     return 0
+
+
+def main() -> int:
+    try:
+        LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LOCK_PATH.open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("MCP login skipped: another login hook is running", file=sys.stderr)
+                return 0
+            return run_logins()
+    except OSError:
+        print("MCP login skipped: could not access login lock/cache", file=sys.stderr)
+        return 0
 
 
 if __name__ == "__main__":
