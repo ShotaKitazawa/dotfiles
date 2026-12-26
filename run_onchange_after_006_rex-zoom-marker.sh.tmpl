@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+
+echo "### run_onchange_after_006_rex-zoom-marker.sh.tmpl ###"
+
+{{ if eq .chezmoi.os "darwin" -}}
+# marker.lua sha256: {{ include "dot_config/rex/scripts/zoom-marker.lua" | sha256sum }}
+# marker.sh sha256: {{ include "dot_config/rex/scripts/executable_zoom-marker.sh" | sha256sum }}
+
+rex_bin="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+if [ ! -x "$rex_bin" ]; then
+  echo "rex not installed; skipping zoom marker agent"
+  exit 0
+fi
+
+mkdir -p ~/Library/LaunchAgents ~/Library/Logs
+cat > ~/Library/LaunchAgents/local.rex-zoom-marker.plist <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.rex-zoom-marker</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$HOME/.config/rex/scripts/zoom-marker.sh</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>REX_BIN</key>
+        <string>$rex_bin</string>
+        <key>PATH</key>
+        <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>StandardOutPath</key>
+    <string>$HOME/Library/Logs/rex-zoom-marker.log</string>
+    <key>StandardErrorPath</key>
+    <string>$HOME/Library/Logs/rex-zoom-marker.log</string>
+</dict>
+</plist>
+PLIST
+launchctl bootout "gui/$(id -u)/local.rex-zoom-marker" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.rex-zoom-marker.plist
+
+{{- end }}
