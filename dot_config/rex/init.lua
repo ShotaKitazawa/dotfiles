@@ -180,6 +180,28 @@ rex.bind("ctrl+s>b", "client.sidebar.toggle")
 rex.bind("ctrl+s>z", "pane.zoom")
 rex.bind("ctrl+s>ctrl+z", "pane.zoom")
 
+-- Load an optional, user-owned extension after the common bindings.
+local function load_local_config()
+  local config_home = os.getenv("XDG_CONFIG_HOME")
+  if not config_home or config_home:sub(1, 1) ~= "/" then
+    local home = os.getenv("HOME")
+    if not home or home == "" then return end
+    config_home = home .. "/.config"
+  end
+
+  local path = config_home .. "/rex-local/init.lua"
+  local file, open_err = io.open(path, "r")
+  if not file then
+    if open_err and open_err:match(": no such file or directory$") then return end
+    error(open_err or ("Could not open " .. path), 0)
+  end
+  local source, read_err = file:read("*a")
+  file:close()
+  if not source then error(read_err or ("Could not read " .. path), 0) end
+  assert(loadstring(source, "@" .. path))()
+end
+load_local_config()
+
 -- Theme is an app pref, not settable from init.lua. Original Ghostty "Homebrew" palette,
 -- kept for when Rex gains window blur/transparency (see rex-gaps gist). To restore, save the
 -- lines below (without "-- ") to a file and run: rex -C <client> do client.theme.import path=<file>
