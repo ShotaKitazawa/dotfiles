@@ -78,6 +78,23 @@ rex.bind("ctrl+s>shift+.", "pane.resize", { amount = 1, direction = "right" })
 rex.bind("repeat/shift+.", "pane.resize", { amount = 1, direction = "right" })
 
 rex.bind("cmd+n", "client.window.new")
+
+-- Native full screen (ctrl+cmd+f) makes a Space; Ghostty's non-native mode has no Rex equivalent.
+local fullscreen_sh = os.getenv("HOME") .. "/.config/rex/scripts/fullscreen.sh"
+local function fullscreen(mode)
+  return function()
+    local r, err = rex.exec({ fullscreen_sh, mode }, { timeout = 20 })
+    if r == nil then error(err, 0) end
+    if not r.ok then error(r.stderr ~= "" and r.stderr or ("fullscreen.sh " .. mode .. " failed"), 0) end
+  end
+end
+rex.action{ name = "window_fullscreen_toggle", title = "Toggle Windowed Full Screen", run = fullscreen("toggle") }
+rex.action{ name = "window_fullscreen_reset", title = "Reset Windowed Full Screen (restore Dock)", run = fullscreen("reset") }
+rex.bind("cmd+enter", "window_fullscreen_toggle")
+rex.bind("ctrl+s>alt+f", "window_fullscreen_reset")
+-- Heals a Dock left hidden after the window was closed or resized while full screen.
+rex.exec.start({ fullscreen_sh, "reconcile" })
+
 rex.bind("ctrl+[", "pane.send_key", { key = "esc" })
 rex.bind("ctrl+enter", "pane.send_key", { key = "ctrl+j" })
 
