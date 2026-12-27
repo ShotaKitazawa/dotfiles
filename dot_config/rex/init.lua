@@ -180,6 +180,31 @@ rex.bind("ctrl+s>b", "client.sidebar.toggle")
 rex.bind("ctrl+s>z", "pane.zoom")
 rex.bind("ctrl+s>ctrl+z", "pane.zoom")
 
+rex.action{
+  name = "pane_yank_name",
+  title = "Copy Pane Name and Open URL",
+  run = function(ctx)
+    if ctx.server then error("Pane name copying is supported on the local Mac only.", 0) end
+    if not ctx.session_id or not ctx.block_id then error("No focused pane.", 0) end
+    local result, why = rex.call("session.describe_block", {
+      session_id = ctx.session_id,
+      block_id = ctx.block_id,
+    })
+    if not result then error(why or "Could not find the focused pane.", 0) end
+    local name = result.block and result.block.label
+    if not name or name == "" then error("The focused pane has no name.", 0) end
+
+    local copy = rex.exec({ "/usr/bin/pbcopy" }, { stdin = name, timeout = 5 })
+    if not copy or not copy.ok then error("Could not copy the pane name to the macOS clipboard.", 0) end
+
+    -- Only pass a single HTTP(S) URL to the client, never a shell command or path.
+    if name:match("^[Hh][Tt][Tt][Pp][Ss]?://[^/?#]+") and not name:find("[%s%c\\]") then
+      rex.client.queue("client.url.open", { url = name })
+    end
+  end,
+}
+rex.bind("ctrl+s>y", "pane_yank_name")
+
 -- Load an optional, user-owned extension after the common bindings.
 local function load_local_config()
   local config_home = os.getenv("XDG_CONFIG_HOME")
