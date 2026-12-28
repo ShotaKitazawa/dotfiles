@@ -3,7 +3,7 @@
 # https://aquaproj.github.io/
 registries:
 - type: standard
-  ref: v4.539.0 # renovate: depName=aquaproj/aqua-registry
+  ref: v4.609.0 # renovate: depName=aquaproj/aqua-registry
 
 packages:
 - name: astral-sh/uv@0.11.29
@@ -40,6 +40,7 @@ packages:
 - name: kubernetes/kubectl@v1.36.2
 - name: kubernetes-sigs/kustomize@kustomize/v5.8.1
 - name: mattn/memo@v0.0.22
+- name: microsoft/apm@v1.0.0
 - name: mikefarah/yq@v4.53.3
 - name: muesli/duf@v0.9.1
 - name: ogulcancelik/herdr@v0.9.5

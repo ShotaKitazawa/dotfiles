@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "### run_after_006_apm-skills.sh ###"
+
+export AQUA_GLOBAL_CONFIG="${AQUA_GLOBAL_CONFIG:-$HOME/aqua.yaml}"
+export PATH="$HOME/.local/share/aquaproj-aqua/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+cd "$HOME"
+
+for src in "{{ .chezmoi.sourceDir }}"/skills/*/; do
+  src="${src%/}"
+  name="$(basename "$src")"
+
+  # apm refuses to deploy through symlinks left by the previous installer
+  if [ -L "$HOME/.codex/skills/$name" ]; then
+    rm "$HOME/.codex/skills/$name"
+  fi
+  dest="$HOME/.claude/skills/$name"
+  if [ -d "$dest" ] && [ -z "$(find "$dest" -type f)" ]; then
+    find "$dest" -type l -delete
+    find "$dest" -depth -type d -empty -delete
+  fi
+
+  apm install -g "$src" --target claude,codex
+done
+
+pkg="ShotaKitazawa/home-monorepo/skills/home-monorepo-deploy"
+if gh api "repos/ShotaKitazawa/home-monorepo/contents/skills/home-monorepo-deploy/SKILL.md" --silent >/dev/null 2>&1; then
+  apm install -g "$pkg" --target claude,codex
+  # not "$pkg": apm update only matches this alias, and exits 0 when nothing matches
+  apm update -g --yes home-monorepo-home-monorepo-deploy
+else
+  echo "skip $pkg: no access, or not found"
+fi
