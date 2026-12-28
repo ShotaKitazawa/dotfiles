@@ -3,6 +3,7 @@
 * using [chezmoi](https://github.com/twpayne/chezmoi) to manage dotfiles
 * using [mise](https://github.com/jdx/mise) to manage softwares for which multiple versions are desired (e.g. language-runtime)
 * using [aqua](https://github.com/aquaproj/aqua) to manage some binaries
+* using [APM](https://github.com/microsoft/apm) to manage agent skills (`skills/` is copied on `chezmoi apply`, so edit it here, not under `~/.claude/skills`)
 
 ### pre-requirements
 
