@@ -1,0 +1,9 @@
+name: dotfiles-mcp
+version: 1.0.0
+dependencies:
+  mcp:
+    - name: playwright
+      registry: false
+      transport: stdio
+      command: npx
+      args: ["@playwright/mcp@latest", "--isolated"]

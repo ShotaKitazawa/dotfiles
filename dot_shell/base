@@ -84,3 +84,6 @@ then  # zsh
   . ~/.shell/zsh/hooks
   . ~/.shell/zsh/completion
 fi
+
+# Claude Code drives browsers through the playwright MCP server instead of Claude in Chrome
+export CLAUDE_CODE_ENABLE_CFC=0

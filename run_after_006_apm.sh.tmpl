@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "### run_after_006_apm-skills.sh ###"
+echo "### run_after_006_apm.sh ###"
 
 export AQUA_GLOBAL_CONFIG="${AQUA_GLOBAL_CONFIG:-$HOME/aqua.yaml}"
 export PATH="$HOME/.local/share/aquaproj-aqua/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -24,6 +24,8 @@ for src in "{{ .chezmoi.sourceDir }}"/skills/*/; do
 
   apm install -g "$src" --target claude,codex
 done
+
+apm install -g "{{ .chezmoi.sourceDir }}/mcp" --target claude,codex
 
 pkg="ShotaKitazawa/home-monorepo/skills/home-monorepo-deploy"
 if gh api "repos/ShotaKitazawa/home-monorepo/contents/skills/home-monorepo-deploy/SKILL.md" --silent >/dev/null 2>&1; then
