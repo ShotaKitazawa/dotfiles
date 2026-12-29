@@ -205,6 +205,18 @@ rex.action{
 }
 rex.bind("ctrl+s>y", "pane_yank_name")
 
+rex.action{
+  name  = "orchestrator_open",
+  title = "Open Orchestrator",
+  run   = function(ctx, args)
+    local r, err = rex.exec({ os.getenv("HOME") .. "/.orchestrator/bin/open.sh" }, { timeout = 30 })
+    if r == nil then error(err, 0) end
+    if not r.ok then error(r.stderr ~= "" and r.stderr or "open.sh failed", 0) end
+    rex.client.queue("session.select", { session_id = (r.stdout:gsub("%s+$", "")) })
+  end,
+}
+rex.bind("ctrl+s>o", "orchestrator_open")
+
 -- Load an optional, user-owned extension after the common bindings.
 local function load_local_config()
   local config_home = os.getenv("XDG_CONFIG_HOME")

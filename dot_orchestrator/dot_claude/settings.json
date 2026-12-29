@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(~/.orchestrator/bin/sessions.sh)",
+      "Bash(rex ls:*)",
+      "Bash(rex capture:*)",
+      "Bash(ghq list:*)",
+      "Bash(claude agents --json)",
+      "Read(~/.claude/projects/**)"
+    ]
+  }
+}

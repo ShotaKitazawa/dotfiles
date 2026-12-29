@@ -12,3 +12,7 @@ skills
 {{ if or (not (lookPath "op")) (stat (joinPath .chezmoi.homeDir ".ssh/id_rsa.mycloud")) }}
 .ssh/id_rsa.mycloud
 {{ end }}
+
+{{ if ne .chezmoi.os "darwin" }}
+.orchestrator
+{{ end }}
