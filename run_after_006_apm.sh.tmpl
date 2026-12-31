@@ -27,11 +27,16 @@ done
 
 apm install -g "{{ .chezmoi.sourceDir }}/mcp" --target claude,codex
 
-pkg="ShotaKitazawa/home-monorepo/skills/home-monorepo-deploy"
-if gh api "repos/ShotaKitazawa/home-monorepo/contents/skills/home-monorepo-deploy/SKILL.md" --silent >/dev/null 2>&1; then
-  apm install -g "$pkg" --target claude,codex
-  # not "$pkg": apm update only matches this alias, and exits 0 when nothing matches
-  apm update -g --yes home-monorepo-home-monorepo-deploy
-else
-  echo "skip $pkg: no access, or not found"
-fi
+# $1: package path in home-monorepo, $2: a file in it, $3: the alias apm update matches
+# (not the package path: apm update only matches the alias, and exits 0 when nothing matches)
+install_private() {
+  local pkg="ShotaKitazawa/home-monorepo/$1"
+  if gh api "repos/ShotaKitazawa/home-monorepo/contents/$1/$2" --silent >/dev/null 2>&1; then
+    apm install -g "$pkg" --target claude,codex
+    apm update -g --yes "$3"
+  else
+    echo "skip $pkg: no access, or not found"
+  fi
+}
+
+install_private agents/global apm.yml home-monorepo-global
